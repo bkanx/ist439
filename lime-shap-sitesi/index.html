@@ -1,0 +1,462 @@
+<!doctype html>
+<!--
+  LIME ve SHAP Rehberi
+  Dosyalar: index.html (yapı ve metin) · stil.css (görünüm) · hesaplayici.js (Shapley hesaplayıcı)
+  · duygu_modeli.js (oyuncak model, SHAP ve LIME hesabı) · simulator.js (simülatör ekranı)
+-->
+<html lang="tr">
+  <head>
+    <meta charset="utf-8" />
+    <title>LIME ve SHAP Rehberi</title>
+    <meta
+      name="description"
+      content="Öğrenciler için sade Türkçe LIME ve SHAP rehberi: Shapley hesaplayıcı, grafik okuma ve Türkçe duygu analizi denemesi."
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400..700;1,6..72,400..700&family=Roboto+Mono:wght@400..600&family=Schibsted+Grotesk:wght@400..800&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="stil.css" />
+  </head>
+  <body>
+    <header>
+      <span class="kicker">Açıklanabilir yapay zekâ (XAI) ders notları</span>
+      <h1>LIME ve SHAP: Yapay Zekâ Kararını Nasıl Açıklarız?</h1>
+      <p class="lead">
+        Bir model “bu cümle olumlu” dediğinde nedenini görmek için kullanılan
+        iki yöntem. Önce fikri, sonra isteyenler için ayrıntıyı anlatıyoruz.
+      </p>
+      <div class="top-nav">
+        <a class="nav-link" href="#neden">1. Neden?</a
+        ><a class="nav-link" href="#shapley">2. Shapley</a
+        ><a class="nav-link" href="#shap">3. SHAP</a
+        ><a class="nav-link" href="#lime">4. LIME</a
+        ><a class="nav-link" href="#fark">5. Fark</a
+        ><a class="nav-link" href="#grafik">6. Grafikler</a
+        ><a class="nav-link" href="#sim">7. Dene</a
+        ><a class="nav-link" href="#sozluk">8. Sözlük</a>
+      </div>
+    </header>
+    <main>
+      <section class="section-block" id="neden">
+        <span class="kicker">Bölüm 1</span>
+        <h2>Neden gerekli?</h2>
+        <p>
+          Karmaşık modeller (örneğin derin ağlar) çok doğru olabilir ama
+          içlerinde ne olduğunu göremeyiz; bunlara <b>kara kutu</b> denir. Bir
+          tahmine güvenebilmek için <b>hangi bilgiye bakarak</b> karar
+          verildiğini bilmek isteriz. Bu rehber iki yöntemi tanıtır:
+          <b>LIME</b> ve <b>SHAP</b>.
+        </p>
+        <div class="tip">
+          <b>Yerel mi, genel mi?</b> <i>Yerel</i> açıklama tek bir tahmini
+          açıklar (“bu cümle neden olumlu?”). <i>Genel</i> açıklama modelin
+          bütününe bakar (“model genelde neye dayanıyor?”).
+        </div>
+      </section>
+      <section class="section-block" id="shapley">
+        <span class="kicker">Bölüm 2</span>
+        <h2>Shapley değeri: adil paylaşım</h2>
+        <p>
+          SHAP’ın temelinde bir paylaşım problemi var:
+          <b
+            >birlikte kazanılan ödülü, herkesin katkısına göre nasıl
+            bölersin?</b
+          >
+          Bir kişinin katkısı ekibe hangi sırada katıldığına göre değişebilir.
+          Bu yüzden <b>tüm katılım sıraları</b> denenir ve kişinin eklediği
+          değerin ortalaması alınır. Makine öğrenmesinde “kişiler” özellikler,
+          “ödül” ise tahmindir.
+        </p>
+        <details>
+          <summary>Meraklısı için: formül</summary>
+          <div class="eq">
+            φ<sub>i</sub> = Σ<sub>S</sub> [ |S|! (n − |S| − 1)! / n! ] · [ v(S ∪
+            {i}) − v(S) ]
+          </div>
+          <p>
+            <i>n</i> kişi sayısı, <i>S</i> i kişisini içermeyen bir ekip,
+            <i>v</i>(<i>S</i>) o ekibin kazancı. Köşeli parantez, i’nin ekibe
+            katılınca eklediği değerdir; ağırlık, o ekibin i’den önce gelme
+            olasılığıdır.
+          </p>
+        </details>
+        <div class="card">
+          <h3>Kendin dene: Shapley hesaplayıcı</h3>
+          <p>
+            Üç kişi bir yarışmaya giriyor. Aşağıya her kişinin puanını yaz, oyun
+            türünü seç ve tabloda her sıralamadaki katkıyı izle.
+          </p>
+          <label
+            >A <input type="number" id="s0" value="5" min="0" max="99"
+          /></label>
+          <label
+            >B <input type="number" id="s1" value="4" min="0" max="99"
+          /></label>
+          <label
+            >C <input type="number" id="s2" value="0" min="0" max="99"
+          /></label>
+          <label
+            >Ekibin kazancı
+            <select id="mode">
+              <option value="max">En yüksek puan</option>
+              <option value="sum">Puanların toplamı</option>
+            </select></label
+          >
+          <div class="tw">
+            <table>
+              <thead>
+                <tr>
+                  <th>Katılım sırası</th>
+                  <th class="n">A’nın katkısı</th>
+                  <th class="n">B’nin katkısı</th>
+                  <th class="n">C’nin katkısı</th>
+                </tr>
+              </thead>
+              <tbody id="rows"></tbody>
+            </table>
+          </div>
+          <div class="res" id="res"></div>
+          <div class="ok" id="chk"></div>
+          <p
+            style="
+              font:
+                14px system-ui,
+                sans-serif;
+              color: var(--mut);
+            "
+          >
+            Denemek için: “En yüksek puan” oyununda B önce gelirse 4 ekler, A
+            ondan sonra gelirse yalnızca 1 ekler. “Toplam” oyununda ise herkes
+            kendi puanını alır.
+          </p>
+        </div>
+      </section>
+      <section class="section-block" id="shap">
+        <span class="kicker">Bölüm 3</span>
+        <h2>SHAP</h2>
+        <p>
+          SHAP, her özellik için tahmini
+          <b>ortalama tahminden ne kadar uzaklaştırdığını</b> söyler. Katkıların
+          toplamı, tahmini tam olarak verir:
+        </p>
+        <div class="eq">
+          tahmin = temel değer + (özellik 1’in katkısı) + (özellik 2’nin
+          katkısı) + …
+        </div>
+        <p>
+          <b>Temel değer</b>, hiçbir özellik bilinmediğinde beklenen ortalama
+          tahmindir. Örnek: ortalama “olumlu” olasılığı 0,50 iken “harika”
+          kelimesi +0,35 ekliyorsa, tahmin 0,85’e çıkar.
+        </p>
+        <p>
+          SHAP’ın üç güvencesi vardır: (1) katkıların toplamı tahmine eşittir,
+          (2) girdide olmayan özelliğe etki verilmez, (3) model bir özelliğe
+          daha çok dayanırsa o özelliğin katkısı azalmaz. Makale, bu üçünü
+          birlikte sağlayan tek yolun Shapley değerleri olduğunu gösterir
+          (Lundberg ve Lee, 2017).
+        </p>
+        <details>
+          <summary>Meraklısı için: hesaplama nasıl yapılır?</summary>
+          <p>
+            Tüm özellik alt kümelerini denemek pahalıdır. Bu yüzden
+            <b>Kernel SHAP</b> (her model için, ağırlıklı doğrusal regresyonla),
+            <b>TreeSHAP</b> (ağaç modelleri için hızlı) ve
+            <b>Deep SHAP</b> (derin ağlar için) gibi yaklaşık yöntemler
+            kullanılır. Ayrıntı için Lundberg ve Lee (2017) ve Molnar (2025).
+          </p>
+        </details>
+      </section>
+      <section class="section-block" id="lime">
+        <span class="kicker">Bölüm 4</span>
+        <h2>LIME</h2>
+        <p>
+          LIME (Ribeiro ve ark., 2016), açıklanacak
+          <b>tek bir noktanın çevresinde</b> basit bir modelle kara kutuyu
+          taklit eder.
+        </p>
+        <ol>
+          <li><b>Bir örnek seç:</b> açıklamak istediğin tahmin.</li>
+          <li>
+            <b>Çevresinde yapay örnekler üret:</b> metinde rastgele kelimeler
+            silinir, görüntüde bölgeler gizlenir.
+          </li>
+          <li><b>Kara kutuya sor:</b> yapay örneklerin hepsini modele ver.</li>
+          <li>
+            <b>Yakınlara daha çok ağırlık ver:</b> orijinale benzeyenler daha
+            önemli sayılır.
+          </li>
+          <li>
+            <b>Basit model kur:</b> doğrusal modelin katsayıları, özelliklerin
+            yerel etkisini söyler.
+          </li>
+        </ol>
+        <div class="tw">
+          <table>
+            <thead>
+              <tr>
+                <th>Veri türü</th>
+                <th>Özellik</th>
+                <th>“Yok” sayma</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Metin</td>
+                <td>Kelimeler</td>
+                <td>Kelime çıkarılır</td>
+              </tr>
+              <tr>
+                <td>Tablo</td>
+                <td>Sütunlar</td>
+                <td>Değerler komşulukta bozulur</td>
+              </tr>
+              <tr>
+                <td>Görüntü</td>
+                <td>Süper pikseller</td>
+                <td>Bölge gizlenir</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="tip">
+          <b>Dikkat:</b> Yapay örnekler rastgele üretildiği için aynı tahminin
+          açıklaması farklı çalıştırmalarda biraz değişebilir (Molnar, 2025).
+          Aşağıdaki “Dene” bölümünde bunu görebilirsin.
+        </div>
+        <details>
+          <summary>Meraklısı için: LIME’ın formülü</summary>
+          <div class="eq">
+            açıklama(x) = en iyi g ∈ G için: L(f, g, π<sub>x</sub>) + Ω(g)
+          </div>
+          <p>
+            <i>f</i> kara kutu, <i>g</i> basit model,
+            <i>π<sub>x</sub></i> yakınlık ağırlığı, <i>L</i> basit modelin kara
+            kutudan sapması, Ω(<i>g</i>) ise basit modelin karmaşıklık cezasıdır
+            (Ribeiro ve ark., 2016).
+          </p>
+        </details>
+      </section>
+      <section class="section-block" id="fark">
+        <span class="kicker">Bölüm 5</span>
+        <h2>LIME mi, SHAP mı?</h2>
+        <div class="tw">
+          <table>
+            <thead>
+              <tr>
+                <th>Ölçüt</th>
+                <th>LIME</th>
+                <th>SHAP</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Temel fikir</td>
+                <td>Çevrede basit vekil model</td>
+                <td>Shapley ile adil paylaşım</td>
+              </tr>
+              <tr>
+                <td>Katkı toplamı = tahmin?</td>
+                <td>Garanti yok</td>
+                <td>Garanti var</td>
+              </tr>
+              <tr>
+                <td>Her çalıştırmada aynı mı?</td>
+                <td>Rastgelelik yüzünden değişebilir</td>
+                <td>Tam hesapta sabit</td>
+              </tr>
+              <tr>
+                <td>Genel açıklama</td>
+                <td>Ayrı yöntem gerekir</td>
+                <td>Yerel değerler toplanarak elde edilir</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p>
+          Kısaca: LIME hızlı ve sezgiseldir; SHAP daha güçlü kuramsal güvence
+          verir ama bazı modellerde yavaş olabilir.
+        </p>
+      </section>
+      <section class="section-block" id="grafik">
+        <span class="kicker">Bölüm 6</span>
+        <h2>SHAP grafikleri nasıl okunur?</h2>
+        <p>
+          Grafikler <b>yapay (sentetik)</b> bir konut fiyatı verisi ve gradyan
+          artırma modeliyle üretildi. Özellikler: alan, oda sayısı, bina yaşı,
+          merkeze uzaklık ve fiyata etkisi olmayan “kapı numarası”. Fiyat birimi
+          varsayımsaldır. SHAP değerleri, tam Shapley hesabıyla
+          karşılaştırılarak doğrulandı (fark 0,00001’den küçük); eksen yazıları
+          İngilizcedir.
+        </p>
+        <figure>
+          <img
+            src="grafikler/sekil_selale.jpg"
+            alt="Şelale grafiği"
+            loading="lazy"
+          />
+          <figcaption>
+            <b>Şelale (yerel).</b> Temel değer 203,8 ile başlar; alan +114,4,
+            merkeze uzaklık +103,4, oda sayısı +74,4, bina yaşı −68,3, kapı
+            numarası −0,8 ekler. Toplam: 426,9.
+          </figcaption>
+        </figure>
+        <figure>
+          <img
+            src="grafikler/sekil_kuvvet.jpg"
+            alt="Kuvvet grafiği"
+            loading="lazy"
+          />
+          <figcaption>
+            <b>Kuvvet (yerel).</b> Aynı bilgi sıkışık biçimde: kırmızılar
+            tahmini artırır, maviler azaltır.
+          </figcaption>
+        </figure>
+        <figure>
+          <img
+            src="grafikler/sekil_cubuk.jpg"
+            alt="Çubuk grafiği"
+            loading="lazy"
+          />
+          <figcaption>
+            <b>Çubuk (genel).</b> Ortalama mutlak SHAP: bina yaşı 122,1, alan
+            98,2, merkeze uzaklık 82,5, oda sayısı 35,8, kapı numarası 2,0
+            (etkisiz özellik sıfıra yakındır).
+          </figcaption>
+        </figure>
+        <figure>
+          <img
+            src="grafikler/sekil_ari_surusu.jpg"
+            alt="Arı sürüsü grafiği"
+            loading="lazy"
+          />
+          <figcaption>
+            <b>Arı sürüsü (genel).</b> Her nokta bir gözlem; renk özelliğin
+            değeri, yatay konum SHAP değeridir. Yüksek alan ve oda sayısı
+            (kırmızı) tahmini artırır; yüksek bina yaşı ve merkeze uzaklık
+            azaltır.
+          </figcaption>
+        </figure>
+        <figure>
+          <img
+            src="grafikler/sekil_bagimlilik.jpg"
+            alt="Bağımlılık grafiği"
+            loading="lazy"
+          />
+          <figcaption>
+            <b>Bağımlılık (genel).</b> Alan arttıkça SHAP değeri artar. 160
+            m²’den büyük evlerde merkeze yakın (8 km altı) evlerin ortalama alan
+            katkısı 154,5, uzak (18 km üstü) evlerin 109,3’tür: dikey yayılım
+            merkeze uzaklıkla etkileşimden gelir.
+          </figcaption>
+        </figure>
+      </section>
+      <section class="section-block" id="sim">
+        <span class="kicker">Bölüm 7</span>
+        <h2>Türkçe duygu analizi denemesi</h2>
+        <p>
+          Aşağıda, kelime listesine dayanan
+          <b>basit bir oyuncak duygu modeli</b> var (“güzel”, “harika”,
+          “sıkıcı”, “berbat” gibi köklere bakar; “değil” kendinden önceki
+          kelimenin etkisini ters çevirir). Bir cümle yaz ya da örnek seç; SHAP
+          (tam Shapley hesabı) ve LIME (rastgele örnekleme) açıklamalarını yan
+          yana gör. Kelimelere tıklayarak onları cümleden çıkarabilirsin;
+          LIME’ın yaptığı da buna benzer.
+        </p>
+        <div class="card">
+          <input
+            id="st"
+            type="text"
+            value="Film çok güzeldi ama sonu sıkıcıydı"
+            style="width: 100%"
+            aria-label="Cümle"
+          />
+          <div id="ex">
+            <button class="bt" data-s="Film çok güzeldi ama sonu sıkıcıydı">
+              Karışık</button
+            ><button class="bt" data-s="Film fena değil">Olumsuzlama</button
+            ><button class="bt" data-s="Film çok güzeldi">Doğru yazım</button
+            ><button class="bt" data-s="Film çok guzeldi">Yazım hatası</button
+            ><button class="bt" data-s="Film çok güzelmiş">Ek değişimi</button>
+          </div>
+          <div id="chips" style="margin: 8px 0"></div>
+          <div
+            id="fx"
+            style="
+              font:
+                600 15px system-ui,
+                sans-serif;
+            "
+          ></div>
+          <div class="tw">
+            <table>
+              <thead>
+                <tr>
+                  <th>Kelime</th>
+                  <th>SHAP</th>
+                  <th>LIME</th>
+                </tr>
+              </thead>
+              <tbody id="sb"></tbody>
+            </table>
+          </div>
+          <div
+            id="si"
+            style="
+              font:
+                14px system-ui,
+                sans-serif;
+              color: var(--mut);
+            "
+          ></div>
+          <button class="bt" id="rr">LIME’ı yeniden çalıştır</button>
+          <div class="tip">
+            <b>Neler gözlemlenir?</b> (1) “LIME’ı yeniden çalıştır”a basınca
+            LIME değerleri her seferinde biraz değişir, SHAP ise sabittir: LIME
+            rastgele örnekler kullanır. (2) “Doğru yazım” ile “Yazım hatası”
+            örneklerini karşılaştır: model “guzel” kökünü tanımadığı için
+            kelimenin etkisi kaybolur. (3) “Ek değişimi” örneğinde kök aynı
+            kaldığı için açıklama büyük ölçüde korunur. Tezin konusu da tam
+            olarak bu tür değişimler altında açıklamaların
+            <i>ne kadar kararlı</i> kaldığıdır. Not: model gerçek bir dil modeli
+            değil, yalnızca gösterim içindir.
+          </div>
+        </div>
+      </section>
+      <section class="section-block" id="sozluk">
+        <span class="kicker">Bölüm 8</span>
+        <h2>Küçük sözlük</h2>
+        <dl>
+          <dt>Kara kutu</dt>
+          <dd>İçinde ne olduğunu göremediğimiz model.</dd>
+          <dt>Özellik</dt>
+          <dd>Modelin girdisi olan bilgi (bir kelime, bir sütun).</dd>
+          <dt>Koalisyon</dt>
+          <dd>Özelliklerin bir alt kümesi.</dd>
+          <dt>Marjinal katkı</dt>
+          <dd>Bir özellik eklenince tahminde oluşan değişim.</dd>
+          <dt>Temel değer</dt>
+          <dd>Hiçbir özellik bilinmeden beklenen ortalama tahmin.</dd>
+          <dt>Pertürbasyon</dt>
+          <dd>Örneği rastgele bozarak yapay veri üretmek.</dd>
+        </dl>
+      </section>
+      <footer>
+        <b>Kaynaklar:</b> Lundberg, S. M. ve Lee, S.-I. (2017). A unified
+        approach to interpreting model predictions. <i>NeurIPS</i>. · Ribeiro,
+        M. T., Singh, S. ve Guestrin, C. (2016). “Why should I trust you?”
+        <i>KDD</i>. · Shapley, L. S. (1953). A value for n-person games. ·
+        Molnar, C. (2025). <i>Interpretable Machine Learning</i>. · Cooper, A.
+        (2021). A non-technical guide to interpreting SHAP analyses.<br />Eğitim
+        amaçlıdır. Grafikler ve duygu simülatörü yapay veriyle hazırlanmıştır;
+        kodu <code>kod/shap_grafikleri.py</code> dosyasındadır.
+      </footer>
+    </main>
+      <script src="duygu_modeli.js"></script>
+    <script src="simulator.js"></script>
+    <script src="hesaplayici.js"></script>
+  </body>
+</html>
